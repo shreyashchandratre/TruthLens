@@ -107,3 +107,5 @@ This will open the TruthLens web application in your default browser.
 ├── 📓 train_model.pynb     # Jupyter notebook for model training
 ├── 📦 model.pkl           # Saved trained model (generated after training)
 └── 📦 vectorizer.pkl      # Saved TF-IDF vectorizer (generated after training)
+└── 📦 vectorizer.pkl      # Saved TF-IDF vectorizer (generated after training)
+
