@@ -1,10 +1,15 @@
-# app.py
 import streamlit as st
 import pickle
 import re, string, time
 from wordcloud import WordCloud
 import matplotlib.pyplot as plt
 import tldextract
+from PIL import Image
+import pytesseract
+
+# Configure Tesseract path
+pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
 
 # ----------------- Load Model and Vectorizer -----------------
 model = pickle.load(open("model.pkl", "rb"))
@@ -47,27 +52,31 @@ st.sidebar.title("⚙️ TruthLens Controls")
 mode = st.sidebar.radio("🎨 Select Theme Mode:", ["🌞 Light Mode", "🌚 Dark Mode"])
 st.sidebar.markdown("---")
 
-# --- About Section ---
+# --- About Section (UPDATED) ---
 st.sidebar.subheader("🧠 About TruthLens")
 st.sidebar.info(
-    "TruthLens is an AI-powered application that detects whether a news article is **Fake** or **Real** using Natural Language Processing (NLP) and a trained Logistic Regression model."
+    "TruthLens is an AI-powered application that analyzes text, URLs, or **even news screenshots** to detect whether an article is **Fake** or **Real** using NLP and a trained Logistic Regression model."
 )
 
-# --- How It Works Section ---
+# --- How It Works Section (UPDATED) ---
 with st.sidebar.expander("🛠️ How It Works (ML Workflow)"):
     st.markdown("""
-    1.  **Data Preprocessing:** Removes punctuation, links, special characters, and converts text to lowercase.
-    2.  **Feature Extraction:** Uses **TF-IDF Vectorizer** to convert the cleaned text into meaningful numerical vectors.
-    3.  **Model Prediction:** The trained **Logistic Regression** classifier predicts the probability of the news being real or fake.
-    4.  **Source Check:** For URLs, it also checks the domain against a list of known trusted and unreliable sources.
+    1.  **Input Processing:** Accepts raw text, a URL, or an **image upload**.
+    2.  **OCR (for Images):** Uses **Tesseract OCR** to extract text from uploaded news screenshots.
+    3.  **Data Preprocessing:** Removes punctuation, links, special characters, and converts text to lowercase.
+    4.  **Feature Extraction:** Uses **TF-IDF Vectorizer** to convert the cleaned text into meaningful numerical vectors.
+    5.  **Model Prediction:** The trained **Logistic Regression** classifier predicts the probability of the news being real or fake.
+    6.  **Source Check:** For URLs, it also checks the domain against a list of known trusted and unreliable sources.
     """)
 
-# --- Technologies Used Section ---
+# --- Technologies Used Section (UPDATED) ---
 with st.sidebar.expander("🚀 Technologies Used"):
     st.markdown("""
     - **Python** (Programming Language)
     - **Streamlit** (Web Framework)
     - **Scikit-learn** (Machine Learning)
+    - **Pytesseract (Tesseract OCR)** (Image Text Extraction)
+    - **Pillow (PIL)** (Image Processing)
     - **Pickle** (Model Storage)
     - **WordCloud & Matplotlib** (Visualization)
     - **Regex & tldextract** (Text & URL Processing)
@@ -184,25 +193,49 @@ st.markdown("<hr>", unsafe_allow_html=True)
 st.markdown('<p class="text-label">✍️ Paste a news article or URL below:</p>', unsafe_allow_html=True)
 news_text = st.text_area("", height=250, placeholder="Paste news content or article link here...")
 
+# ----------------- Image Upload Section -----------------
+st.markdown('<p class="text-label">🖼️ Or upload a news image (screenshot or article):</p>', unsafe_allow_html=True)
+uploaded_image = st.file_uploader("Upload Image", type=["jpg", "jpeg", "png"])
+
+# Initialize variable
+extracted_text = ""
+
 # ----------------- Prediction -----------------
 if st.button("🔍 Analyze News"):
-    if news_text.strip() == "":
-        st.warning("⚠️ Please enter some text or a URL before analysis.")
+    # --- Case 1: If text is entered ---
+    if news_text.strip():
+        extracted_text = news_text
+
+    # --- Case 2: If image is uploaded ---
+    elif uploaded_image is not None:
+        with st.spinner("🧠 Extracting text from image..."):
+            img = Image.open(uploaded_image)
+            extracted_text = pytesseract.image_to_string(img)
+            st.success("✅ Text extracted from image successfully!")
+            st.markdown("### 📰 Extracted Text:")
+            st.info(extracted_text[:1000] if extracted_text.strip() else "No readable text found in the image.")
+
+    # --- Case 3: No input ---
     else:
+        st.warning("⚠️ Please enter some text, URL, or upload an image before analysis.")
+        st.stop()
+
+    # --- Continue if text is available ---
+    if extracted_text.strip():
         with st.spinner("🧠 Analyzing your input..."):
             time.sleep(1.5)
 
             # --- Source Credibility Check ---
-            if news_text.startswith("http"):
-                label, color = check_source_credibility(news_text)
+            if extracted_text.startswith("http"):
+                label, color = check_source_credibility(extracted_text)
                 st.markdown(f"**🌐 Source Credibility:** <span style='color:{color}; font-weight:700'>{label}</span>", unsafe_allow_html=True)
 
-            # --- Text Cleaning and Prediction ---
-            cleaned_text = clean_text(news_text)
+            # --- Clean and Predict ---
+            cleaned_text = clean_text(extracted_text)
             transformed = vectorizer.transform([cleaned_text])
             prediction = model.predict(transformed)[0]
             prob = model.predict_proba(transformed)[0]
-            confidence = round(max(prob)*100, 2)
+            confidence = round(max(prob) * 100, 2)
 
         # --- Result Display ---
         if prediction == 0:
@@ -231,8 +264,6 @@ if st.button("🔍 Analyze News"):
 # ----------------- Footer -----------------
 st.markdown("<hr>", unsafe_allow_html=True)
 st.markdown(
-    "<p style='text-align:center; font-size:0.9em; opacity:0.8;'>"
-    "🧠 TruthLens | © 2025 "
-    "</p>",
+    "<p style='text-align:center; font-size:0.9em; opacity:0.8;'>🧠 TruthLens | © 2025</p>",
     unsafe_allow_html=True
 )
